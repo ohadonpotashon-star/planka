@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
 import { Icon } from '../components/Icons.jsx';
+import { photoSrc } from '../components/PhotoPicker.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useVehicles } from '../context/VehiclesContext.jsx';
 import { expiryStatus, formatCurrency, formatDate, formatKm } from '../utils.js';
@@ -102,13 +103,18 @@ export default function Dashboard() {
   return (
     <div className="stack">
       <section className="page-head">
-        <div>
-          <h1>שלום, {user?.name?.split(' ')[0]}</h1>
-          <p className="page-sub">
-            {vehicle.nickname}
-            {subtitle ? ` · ${subtitle}` : ''}
-            {vehicle.plate ? ` · ${vehicle.plate}` : ''}
-          </p>
+        <div className="vehicle-head">
+          {vehicle.photo && (
+            <img className="vehicle-photo" src={photoSrc(vehicle.photo)} alt={vehicle.nickname} />
+          )}
+          <div>
+            <h1>שלום, {user?.name?.split(' ')[0]}</h1>
+            <p className="page-sub">
+              {vehicle.nickname}
+              {subtitle ? ` · ${subtitle}` : ''}
+              {vehicle.plate ? ` · ${vehicle.plate}` : ''}
+            </p>
+          </div>
         </div>
         <div className="page-actions">
           <Link to="/history" className="btn btn-primary">

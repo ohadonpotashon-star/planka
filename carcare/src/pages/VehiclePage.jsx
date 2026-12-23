@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Icon } from '../components/Icons.jsx';
+import PhotoPicker from '../components/PhotoPicker.jsx';
 import { useVehicles } from '../context/VehiclesContext.jsx';
 import { expiryStatus } from '../utils.js';
 
 const EMPTY_FORM = {
+  photo: '',
   nickname: '',
   make: '',
   model: '',
@@ -16,6 +18,7 @@ const EMPTY_FORM = {
 
 function toForm(vehicle) {
   return {
+    photo: vehicle.photo ?? '',
     nickname: vehicle.nickname ?? '',
     make: vehicle.make ?? '',
     model: vehicle.model ?? '',
@@ -119,6 +122,17 @@ export default function VehiclePage() {
 
       <form className="card form-card" onSubmit={handleSubmit}>
         <div className="form-grid">
+          <div className="field-wide">
+            <PhotoPicker
+              label="תמונת הרכב"
+              value={form.photo}
+              onChange={(photo) => {
+                setSaved(false);
+                setForm((prev) => ({ ...prev, photo }));
+              }}
+              hint="JPG, PNG או WEBP עד 4MB"
+            />
+          </div>
           <label className="field">
             <span>שם לרכב</span>
             <input

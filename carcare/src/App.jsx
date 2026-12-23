@@ -3,7 +3,9 @@ import Layout from './components/Layout.jsx';
 import { useAuth } from './context/AuthContext.jsx';
 import { VehiclesProvider } from './context/VehiclesContext.jsx';
 import Appointments from './pages/Appointments.jsx';
+import Benefits from './pages/Benefits.jsx';
 import Dashboard from './pages/Dashboard.jsx';
+import Garages from './pages/Garages.jsx';
 import History from './pages/History.jsx';
 import Login from './pages/Login.jsx';
 import Tips from './pages/Tips.jsx';
@@ -40,6 +42,8 @@ export default function App() {
         <Route index element={<Dashboard />} />
         <Route path="history" element={<History />} />
         <Route path="appointments" element={<Appointments />} />
+        <Route path="garages" element={<Garages />} />
+        <Route path="benefits" element={<Benefits />} />
         <Route path="tips" element={<Tips />} />
         <Route path="vehicle" element={<VehiclePage />} />
       </Route>

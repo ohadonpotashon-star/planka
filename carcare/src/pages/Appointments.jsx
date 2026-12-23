@@ -1,26 +1,20 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { Icon } from '../components/Icons.jsx';
+import PhotoPicker, { photoSrc } from '../components/PhotoPicker.jsx';
+import { ISSUE_TYPES, PAYMENT_METHODS, issueFor, paymentLabel } from '../constants.js';
 import { useVehicles } from '../context/VehiclesContext.jsx';
-import { formatDate, todayIso } from '../utils.js';
-
-const APPOINTMENT_TYPES = [
-  'טיפול תקופתי',
-  'טסט',
-  'החלפת צמיגים',
-  'תיקון',
-  'מיזוג אוויר',
-  'בדיקה לפני קנייה',
-  'אחר',
-];
+import { formatCurrency, formatDate, todayIso } from '../utils.js';
 
 const EMPTY_FORM = {
   date: todayIso(),
   time: '09:00',
-  type: APPOINTMENT_TYPES[0],
+  type: ISSUE_TYPES[0].label,
   garage: '',
   notes: '',
+  photo: '',
+  payment_method: 'garage',
 };
 
 const STATUS_LABELS = {
@@ -41,7 +35,9 @@ function AppointmentCard({ appointment, onStatus, onDelete }) {
       <div className="appointment-body">
         <header>
           <h3>{appointment.type}</h3>
-          <span className={`pill pill-${appointment.status === 'done' ? 'ok' : appointment.status === 'cancelled' ? 'muted' : 'info'}`}>
+          <span
+            className={`pill pill-${appointment.status === 'done' ? 'ok' : appointment.status === 'cancelled' ? 'muted' : 'info'}`}
+          >
             {STATUS_LABELS[appointment.status]}
           </span>
         </header>
@@ -51,7 +47,25 @@ function AppointmentCard({ appointment, onStatus, onDelete }) {
             {appointment.garage}
           </p>
         )}
+        <p className="appointment-meta">
+          <Icon name="chart" size={14} />
+          {paymentLabel(appointment.payment_method)}
+          {appointment.price_estimate != null
+            ? ` · אומדן ${formatCurrency(appointment.price_estimate)}`
+            : ''}
+        </p>
         {appointment.notes && <p className="appointment-notes">{appointment.notes}</p>}
+        {appointment.photo && (
+          <a
+            className="appointment-photo"
+            href={photoSrc(appointment.photo)}
+            target="_blank"
+            rel="noreferrer"
+          >
+            <img src={photoSrc(appointment.photo)} alt="תמונת התקלה שנשלחה למוסך" />
+            <span>התמונה שנשלחה למוסך</span>
+          </a>
+        )}
       </div>
 
       <div className="appointment-actions">
@@ -89,11 +103,23 @@ function AppointmentCard({ appointment, onStatus, onDelete }) {
 
 export default function Appointments() {
   const { selected: vehicle, loading } = useVehicles();
+  const [searchParams] = useSearchParams();
+  const preselectedGarage = searchParams.get('garage') ?? '';
   const [appointments, setAppointments] = useState([]);
-  const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState(EMPTY_FORM);
+  const [garages, setGarages] = useState([]);
+  const [benefits, setBenefits] = useState(null);
+  const [showForm, setShowForm] = useState(Boolean(preselectedGarage));
+  const [form, setForm] = useState({ ...EMPTY_FORM, garage: preselectedGarage });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    api
+      .get('/garages?radius=all')
+      .then((data) => setGarages(data.garages))
+      .catch(() => {});
+    api.get('/benefits').then(setBenefits).catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (!vehicle) {
@@ -114,13 +140,20 @@ export default function Appointments() {
 
   const update = (key) => (event) => setForm((prev) => ({ ...prev, [key]: event.target.value }));
 
+  const issue = issueFor(form.type);
+  const discountPercent = benefits?.discount_percent ?? 0;
+  const estimate = Math.round(issue.estimate * (1 - discountPercent / 100));
+
   async function handleSubmit(event) {
     event.preventDefault();
     if (!vehicle) return;
     setBusy(true);
     setError('');
     try {
-      const created = await api.post(`/vehicles/${vehicle.id}/appointments`, form);
+      const created = await api.post(`/vehicles/${vehicle.id}/appointments`, {
+        ...form,
+        price_estimate: estimate,
+      });
       setAppointments((prev) =>
         [...prev, created].sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`)),
       );
@@ -136,9 +169,7 @@ export default function Appointments() {
   async function handleStatus(appointment, status) {
     try {
       const updated = await api.patch(`/appointments/${appointment.id}`, { status });
-      setAppointments((prev) =>
-        prev.map((item) => (item.id === updated.id ? updated : item)),
-      );
+      setAppointments((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
     } catch (err) {
       window.alert(err.message);
     }
@@ -205,6 +236,30 @@ export default function Appointments() {
         <form className="card form-card" onSubmit={handleSubmit}>
           <div className="form-grid">
             <label className="field">
+              <span>מה קרה לרכב?</span>
+              <select value={form.type} onChange={update('type')}>
+                {ISSUE_TYPES.map((item) => (
+                  <option key={item.id} value={item.label}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>מוסך</span>
+              <select value={form.garage} onChange={update('garage')}>
+                <option value="">בחירת מוסך מהרשימה</option>
+                {garages.map((garage) => (
+                  <option key={garage.id} value={garage.name}>
+                    {garage.name}
+                  </option>
+                ))}
+                {form.garage && !garages.some((garage) => garage.name === form.garage) && (
+                  <option value={form.garage}>{form.garage}</option>
+                )}
+              </select>
+            </label>
+            <label className="field">
               <span>תאריך</span>
               <input type="date" value={form.date} onChange={update('date')} required />
             </label>
@@ -213,24 +268,24 @@ export default function Appointments() {
               <input type="time" value={form.time} onChange={update('time')} />
             </label>
             <label className="field">
-              <span>סוג טיפול</span>
-              <select value={form.type} onChange={update('type')}>
-                {APPOINTMENT_TYPES.map((type) => (
-                  <option key={type} value={type}>
-                    {type}
+              <span>אופן התשלום</span>
+              <select value={form.payment_method} onChange={update('payment_method')}>
+                {PAYMENT_METHODS.map((method) => (
+                  <option key={method.value} value={method.value}>
+                    {method.label}
                   </option>
                 ))}
               </select>
             </label>
-            <label className="field">
-              <span>מוסך / מקום</span>
-              <input
-                type="text"
-                placeholder="שם המוסך"
-                value={form.garage}
-                onChange={update('garage')}
+            <div className="field-wide">
+              <PhotoPicker
+                label="תמונת התקלה למוסך"
+                value={form.photo}
+                camera
+                onChange={(photo) => setForm((prev) => ({ ...prev, photo }))}
+                hint="נדלקה נורית אזהרה? צלמו אותה — המוסך יראה את התמונה עם התור"
               />
-            </label>
+            </div>
             <label className="field field-wide">
               <span>הערות</span>
               <textarea
@@ -242,6 +297,22 @@ export default function Appointments() {
             </label>
           </div>
 
+          <div className="estimate-box">
+            <div className="estimate-value">
+              <span>אומדן מחיר ל{issue.label}</span>
+              <strong>{formatCurrency(estimate)}</strong>
+            </div>
+            {discountPercent > 0 && (
+              <span className="pill pill-ok">כולל {discountPercent}% הנחה על הטיפול הבא</span>
+            )}
+            <p className="muted">אומדן בלבד — המחיר הסופי ייקבע על ידי המוסך.</p>
+            {form.payment_method === 'online' && (
+              <p className="muted">
+                תשלום מקוון עדיין לא מחובר לסליקה, ולכן לא יבוצע חיוב. בינתיים אפשר לשלם במוסך.
+              </p>
+            )}
+          </div>
+
           {error && <p className="form-error">{error}</p>}
 
           <div className="form-actions">
@@ -251,6 +322,9 @@ export default function Appointments() {
             <button type="button" className="btn btn-ghost" onClick={() => setShowForm(false)}>
               ביטול
             </button>
+            <Link to="/garages" className="link-btn">
+              חיפוש מוסך לפי מרחק
+            </Link>
           </div>
         </form>
       )}

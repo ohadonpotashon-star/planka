@@ -51,6 +51,19 @@ db.exec(`
     created_at TEXT NOT NULL
   );
 
+  CREATE TABLE IF NOT EXISTS sos_requests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    vehicle_id INTEGER REFERENCES vehicles(id) ON DELETE SET NULL,
+    issue TEXT NOT NULL DEFAULT '',
+    note TEXT NOT NULL DEFAULT '',
+    photo TEXT,
+    lat REAL,
+    lng REAL,
+    status TEXT NOT NULL DEFAULT 'open',
+    created_at TEXT NOT NULL
+  );
+
   CREATE TABLE IF NOT EXISTS appointments (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     vehicle_id INTEGER NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
@@ -63,6 +76,23 @@ db.exec(`
     created_at TEXT NOT NULL
   );
 `);
+
+// Columns added after the first release; existing databases are upgraded in
+// place so no data is lost.
+function ensureColumns(table, columns) {
+  const existing = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((row) => row.name));
+  for (const [name, definition] of Object.entries(columns)) {
+    if (!existing.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${definition}`);
+  }
+}
+
+ensureColumns('vehicles', { photo: 'TEXT' });
+ensureColumns('users', { referral_code: 'TEXT', referred_by: 'TEXT' });
+ensureColumns('appointments', {
+  photo: 'TEXT',
+  payment_method: "TEXT NOT NULL DEFAULT 'garage'",
+  price_estimate: 'INTEGER',
+});
 
 export function nowIso() {
   return new Date().toISOString();

@@ -1,5 +1,9 @@
+import crypto from 'node:crypto';
 import express from 'express';
 import { db, nowIso } from './db.js';
+import { distanceKm, GARAGES } from './garages.js';
+import { ISSUES } from './issues.js';
+import { imagePath, saveImage } from './uploads.js';
 import {
   attachUser,
   clearSessionCookie,
@@ -13,13 +17,16 @@ import { TIP_CATEGORIES, TIPS } from './tips.js';
 
 export const api = express.Router();
 
-api.use(express.json({ limit: '100kb' }));
+api.use(express.json({ limit: '5mb' }));
 api.use(attachUser);
 
 const wrap = (handler) => (req, res) => {
   try {
     handler(req, res);
   } catch (error) {
+    if (error?.status) {
+      return res.status(error.status).json({ error: error.message });
+    }
     console.error('[api]', error);
     res.status(500).json({ error: 'שגיאת שרת, נסו שוב' });
   }
@@ -48,8 +55,22 @@ function shapeVehicle(row) {
   return vehicle;
 }
 
+// A photo arrives either as a fresh data URL or as the file name of an upload
+// that is already stored.
+function photoValue(value) {
+  const text = String(value ?? '').trim();
+  if (!text) return null;
+  if (text.startsWith('data:image/')) return saveImage(text);
+  return /^[a-f0-9-]{36}\.(?:jpg|png|webp)$/.test(text) ? text : null;
+}
+
+function newReferralCode() {
+  return `CL${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+}
+
 function vehiclePayload(body) {
   return {
+    photo: photoValue(body.photo),
     nickname: clean(body.nickname, 60),
     make: clean(body.make, 60),
     model: clean(body.model, 60),
@@ -86,9 +107,24 @@ api.post(
       return res.status(409).json({ error: 'כבר קיים חשבון עם האימייל הזה' });
     }
 
+    const referral = clean(req.body.referral, 20).toUpperCase();
+    const referrer = referral
+      ? db.prepare('SELECT referral_code FROM users WHERE referral_code = ?').get(referral)
+      : null;
+
     const info = db
-      .prepare('INSERT INTO users (name, email, password_hash, created_at) VALUES (?, ?, ?, ?)')
-      .run(name, email, hashPassword(password), nowIso());
+      .prepare(
+        `INSERT INTO users (name, email, password_hash, created_at, referral_code, referred_by)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        name,
+        email,
+        hashPassword(password),
+        nowIso(),
+        newReferralCode(),
+        referrer ? referrer.referral_code : null,
+      );
     const userId = Number(info.lastInsertRowid);
     res.setHeader('Set-Cookie', sessionCookie(createSession(userId)));
     res.status(201).json({ user: { id: userId, name, email } });
@@ -147,11 +183,12 @@ api.post(
     const info = db
       .prepare(
         `INSERT INTO vehicles
-           (user_id, nickname, make, model, year, plate, current_km, insurance_expiry, test_expiry, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           (user_id, photo, nickname, make, model, year, plate, current_km, insurance_expiry, test_expiry, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         req.user.id,
+        payload.photo,
         payload.nickname,
         payload.make,
         payload.model,
@@ -181,7 +218,7 @@ api.patch(
     db.prepare(
       `UPDATE vehicles
           SET nickname = ?, make = ?, model = ?, year = ?, plate = ?,
-              current_km = ?, insurance_expiry = ?, test_expiry = ?
+              current_km = ?, insurance_expiry = ?, test_expiry = ?, photo = ?
         WHERE id = ?`,
     ).run(
       payload.nickname,
@@ -192,6 +229,7 @@ api.patch(
       payload.current_km,
       payload.insurance_expiry,
       payload.test_expiry,
+      payload.photo,
       existing.id,
     );
 
@@ -306,8 +344,9 @@ api.post(
 
     const info = db
       .prepare(
-        `INSERT INTO appointments (vehicle_id, date, time, type, garage, notes, status, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, 'scheduled', ?)`,
+        `INSERT INTO appointments
+           (vehicle_id, date, time, type, garage, notes, status, created_at, photo, payment_method, price_estimate)
+         VALUES (?, ?, ?, ?, ?, ?, 'scheduled', ?, ?, ?, ?)`,
       )
       .run(
         vehicle.id,
@@ -317,6 +356,9 @@ api.post(
         clean(req.body.garage, 80),
         clean(req.body.notes, 500),
         nowIso(),
+        photoValue(req.body.photo),
+        clean(req.body.payment_method, 20) === 'online' ? 'online' : 'garage',
+        numOrNull(req.body.price_estimate),
       );
 
     res
@@ -372,4 +414,136 @@ api.delete(
 
 api.get('/tips', (_req, res) => {
   res.json({ categories: TIP_CATEGORIES, tips: TIPS });
+});
+
+// --- Garages ------------------------------------------------------------
+
+api.get('/garages', (req, res) => {
+  const lat = Number(req.query.lat);
+  const lng = Number(req.query.lng);
+  const hasLocation =
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    Math.abs(lat) <= 90 &&
+    Math.abs(lng) <= 180;
+  const filter = String(req.query.filter || 'all');
+  const radius = String(req.query.radius || '15');
+  const maxKm = radius === 'all' ? Infinity : Number(radius) || 15;
+
+  const garages = GARAGES.filter((garage) => {
+    if (filter === 'subaru') return garage.subaru;
+    if (filter === 'authorized') return garage.authorized;
+    return true;
+  })
+    .map((garage) => ({
+      ...garage,
+      distance_km: hasLocation ? distanceKm(lat, lng, garage.lat, garage.lng) : null,
+    }))
+    .filter((garage) => !hasLocation || garage.distance_km <= maxKm)
+    .sort((a, b) =>
+      hasLocation ? a.distance_km - b.distance_km : a.city.localeCompare(b.city, 'he'),
+    );
+
+  res.json({ has_location: hasLocation, garages, sample_data: true });
+});
+
+// --- Issues & benefits --------------------------------------------------
+
+api.get('/issues', (_req, res) => {
+  res.json(ISSUES);
+});
+
+api.get(
+  '/benefits',
+  requireAuth,
+  wrap((req, res) => {
+    const stored = db.prepare('SELECT referral_code FROM users WHERE id = ?').get(req.user.id);
+    let code = stored?.referral_code;
+    if (!code) {
+      code = newReferralCode();
+      db.prepare('UPDATE users SET referral_code = ? WHERE id = ?').run(code, req.user.id);
+    }
+
+    const servicesCount = db
+      .prepare(
+        `SELECT COUNT(*) AS count
+           FROM services JOIN vehicles ON vehicles.id = services.vehicle_id
+          WHERE vehicles.user_id = ?`,
+      )
+      .get(req.user.id).count;
+    const friendsJoined = db
+      .prepare('SELECT COUNT(*) AS count FROM users WHERE referred_by = ?')
+      .get(code).count;
+
+    res.json({
+      services_count: servicesCount,
+      discount_percent: servicesCount >= 1 ? 10 : 0,
+      referral_code: code,
+      friends_joined: friendsJoined,
+    });
+  }),
+);
+
+// --- SOS ----------------------------------------------------------------
+
+api.post(
+  '/sos',
+  requireAuth,
+  wrap((req, res) => {
+    const vehicle = req.body.vehicle_id ? ownedVehicle(req, req.body.vehicle_id) : null;
+    const info = db
+      .prepare(
+        `INSERT INTO sos_requests (user_id, vehicle_id, issue, note, photo, lat, lng, status, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?)`,
+      )
+      .run(
+        req.user.id,
+        vehicle?.id ?? null,
+        clean(req.body.issue, 60),
+        clean(req.body.note, 500),
+        photoValue(req.body.photo),
+        numOrNull(req.body.lat),
+        numOrNull(req.body.lng),
+        nowIso(),
+      );
+
+    res
+      .status(201)
+      .json(db.prepare('SELECT * FROM sos_requests WHERE id = ?').get(Number(info.lastInsertRowid)));
+  }),
+);
+
+// --- Uploads ------------------------------------------------------------
+
+api.post(
+  '/uploads',
+  requireAuth,
+  wrap((req, res) => {
+    res.status(201).json({ file: saveImage(req.body?.data) });
+  }),
+);
+
+api.get('/uploads/:file', (req, res) => {
+  if (!req.user) return res.status(401).json({ error: 'נדרשת התחברות' });
+
+  const name = req.params.file;
+  const full = imagePath(name);
+  const owned =
+    full &&
+    (db
+      .prepare('SELECT 1 AS ok FROM vehicles WHERE photo = ? AND user_id = ?')
+      .get(name, req.user.id) ||
+      db
+        .prepare(
+          `SELECT 1 AS ok
+             FROM appointments JOIN vehicles ON vehicles.id = appointments.vehicle_id
+            WHERE appointments.photo = ? AND vehicles.user_id = ?`,
+        )
+        .get(name, req.user.id) ||
+      db
+        .prepare('SELECT 1 AS ok FROM sos_requests WHERE photo = ? AND user_id = ?')
+        .get(name, req.user.id));
+
+  if (!owned) return res.status(404).json({ error: 'התמונה לא נמצאה' });
+  res.sendFile(full);
 });

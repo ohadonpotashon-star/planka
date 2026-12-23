@@ -14,7 +14,7 @@ export default function Login() {
   const { login, register } = useAuth();
   const navigate = useNavigate();
   const [mode, setMode] = useState('login');
-  const [form, setForm] = useState({ name: '', email: '', password: '' });
+  const [form, setForm] = useState({ name: '', email: '', password: '', referral: '' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -108,6 +108,18 @@ export default function Login() {
                   placeholder="לדוגמה: דנה כהן"
                   autoComplete="name"
                   required
+                />
+              </label>
+            )}
+
+            {mode === 'register' && (
+              <label className="field">
+                <span>קוד חבר (אופציונלי)</span>
+                <input
+                  value={form.referral}
+                  onChange={update('referral')}
+                  placeholder="למשל CL1A2B3C"
+                  autoComplete="off"
                 />
               </label>
             )}

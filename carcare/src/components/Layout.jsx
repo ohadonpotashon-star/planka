@@ -2,11 +2,14 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useVehicles } from '../context/VehiclesContext.jsx';
 import { Icon } from './Icons.jsx';
+import SosButton from './SosButton.jsx';
 
 const NAV_ITEMS = [
   { to: '/', label: 'לוח בקרה', end: true },
   { to: '/history', label: 'היסטוריית טיפולים' },
   { to: '/appointments', label: 'תורים' },
+  { to: '/garages', label: 'מוסכים' },
+  { to: '/benefits', label: 'הטבות' },
   { to: '/tips', label: 'טיפים' },
   { to: '/vehicle', label: 'הרכב שלי' },
 ];
@@ -83,6 +86,8 @@ export default function Layout() {
       <footer className="footer">
         CarLog · יומן הרכב החכם — היסטוריה מסודרת, תורים בזמן, שקט בכביש
       </footer>
+
+      <SosButton />
     </div>
   );
 }
