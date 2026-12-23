@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import Layout from './components/Layout.jsx';
 import { useAuth } from './context/AuthContext.jsx';
+import { TripTrackerProvider } from './context/TripTrackerContext.jsx';
 import { VehiclesProvider } from './context/VehiclesContext.jsx';
 import Appointments from './pages/Appointments.jsx';
 import Benefits from './pages/Benefits.jsx';
@@ -9,6 +10,7 @@ import Garages from './pages/Garages.jsx';
 import History from './pages/History.jsx';
 import Login from './pages/Login.jsx';
 import Tips from './pages/Tips.jsx';
+import Trips from './pages/Trips.jsx';
 import VehiclePage from './pages/VehiclePage.jsx';
 
 function LoadingScreen() {
@@ -32,7 +34,9 @@ export default function App() {
         element={
           user ? (
             <VehiclesProvider>
-              <Layout />
+              <TripTrackerProvider>
+                <Layout />
+              </TripTrackerProvider>
             </VehiclesProvider>
           ) : (
             <Navigate to="/login" replace />
@@ -44,6 +48,7 @@ export default function App() {
         <Route path="appointments" element={<Appointments />} />
         <Route path="garages" element={<Garages />} />
         <Route path="benefits" element={<Benefits />} />
+        <Route path="trips" element={<Trips />} />
         <Route path="tips" element={<Tips />} />
         <Route path="vehicle" element={<VehiclePage />} />
       </Route>

@@ -8,6 +8,7 @@ const NAV_ITEMS = [
   { to: '/', label: 'לוח בקרה', end: true },
   { to: '/history', label: 'היסטוריית טיפולים' },
   { to: '/appointments', label: 'תורים' },
+  { to: '/trips', label: 'נסיעות' },
   { to: '/garages', label: 'מוסכים' },
   { to: '/benefits', label: 'הטבות' },
   { to: '/tips', label: 'טיפים' },

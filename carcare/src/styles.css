@@ -1516,6 +1516,58 @@ a {
   letter-spacing: 0.08em;
 }
 
+/* ---------- Trips ---------- */
+
+.trip-card {
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.trip-live {
+  display: flex;
+  gap: 28px;
+  flex-wrap: wrap;
+}
+
+.trip-live div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.trip-live strong {
+  font-size: 1.9rem;
+  line-height: 1.1;
+}
+
+.trip-live span {
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+}
+
+.trip-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.trip-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px dashed var(--line);
+}
+
+.trip-list li:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
 /* ---------- SOS ---------- */
 
 .sos-fab {

@@ -410,6 +410,55 @@ api.delete(
   }),
 );
 
+// --- Trips --------------------------------------------------------------
+
+api.get(
+  '/vehicles/:id/trips',
+  requireAuth,
+  wrap((req, res) => {
+    const vehicle = ownedVehicle(req, req.params.id);
+    if (!vehicle) return res.status(404).json({ error: 'רכב לא נמצא' });
+
+    res.json(
+      db
+        .prepare('SELECT * FROM trips WHERE vehicle_id = ? ORDER BY ended_at DESC, id DESC')
+        .all(vehicle.id),
+    );
+  }),
+);
+
+api.post(
+  '/vehicles/:id/trips',
+  requireAuth,
+  wrap((req, res) => {
+    const vehicle = ownedVehicle(req, req.params.id);
+    if (!vehicle) return res.status(404).json({ error: 'רכב לא נמצא' });
+
+    const distance = Math.round((Number(req.body.distance_km) || 0) * 10) / 10;
+    if (!(distance > 0) || distance > 2000) {
+      return res.status(400).json({ error: 'מרחק הנסיעה אינו תקין' });
+    }
+
+    const endedAt = clean(req.body.ended_at, 40) || nowIso();
+    const startedAt = clean(req.body.started_at, 40) || endedAt;
+    const info = db
+      .prepare(
+        `INSERT INTO trips (vehicle_id, started_at, ended_at, distance_km, created_at)
+         VALUES (?, ?, ?, ?, ?)`,
+      )
+      .run(vehicle.id, startedAt, endedAt, distance, nowIso());
+
+    const nextKm = Math.round((Number(vehicle.current_km) || 0) + distance);
+    db.prepare('UPDATE vehicles SET current_km = ? WHERE id = ?').run(nextKm, vehicle.id);
+
+    const updated = db.prepare('SELECT * FROM vehicles WHERE id = ?').get(vehicle.id);
+    res.status(201).json({
+      trip: db.prepare('SELECT * FROM trips WHERE id = ?').get(Number(info.lastInsertRowid)),
+      vehicle: shapeVehicle(updated),
+    });
+  }),
+);
+
 // --- Tips ---------------------------------------------------------------
 
 api.get('/tips', (_req, res) => {

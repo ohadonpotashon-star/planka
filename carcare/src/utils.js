@@ -60,6 +60,18 @@ export function formatKm(value) {
   return `${numberFormatter.format(Number(value))} ק״מ`;
 }
 
+const EARTH_RADIUS_M = 6371000;
+const toRadians = (degrees) => (degrees * Math.PI) / 180;
+
+export function metersBetween(from, to) {
+  const dLat = toRadians(to.lat - from.lat);
+  const dLng = toRadians(to.lng - from.lng);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRadians(from.lat)) * Math.cos(toRadians(to.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * EARTH_RADIUS_M * Math.asin(Math.sqrt(a));
+}
+
 export function todayIso() {
   const now = new Date();
   const pad = (number) => String(number).padStart(2, '0');
